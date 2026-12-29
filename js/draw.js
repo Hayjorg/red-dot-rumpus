@@ -269,7 +269,7 @@ export function paintNames(g, w, show) {
   g.font = '700 15px ui-rounded, system-ui, sans-serif'; g.textAlign = 'center';
   for (const c of w.cats) {
     const t = show.get(c.id) || 0; if (t <= 0) continue;
-    g.globalAlpha = Math.min(1, t); const y = c.y - 34 * c.k.size - (c.z || 0) * 0.35;
+    g.globalAlpha = Math.min(1, t); const y = c.y - 34 * c.k.size - (c.z || 0) * 0.35 + ((c.state === 'sleep' || c.state === 'settle') && c.slot ? 70 : 0);
     const txt = c.name; const tw = g.measureText(txt).width + 14;
     g.fillStyle = 'rgba(40,24,44,0.75)'; rr(g, c.x - tw / 2, y - 15, tw, 21, 10); g.fill();
     g.fillStyle = '#fff'; g.fillText(txt, c.x, y + 1);

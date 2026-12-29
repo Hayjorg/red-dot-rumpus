@@ -8,7 +8,7 @@ const req = createRequire(process.env.CANVAS || '/home/user/devtools/x.js');
 const { createCanvas } = req('@napi-rs/canvas');
 import { writeFileSync } from 'node:fs';
 const out = process.env.OUT || new URL('../shots/', import.meta.url).pathname;
-const shots = [['living', 9, 2], ['kitchen', 14, 2], ['den', 8, 3], ['study', 12, 2], ['hall', 12, 4], ['versus', 20, 2]];
+const shots = [['living', 3.2, 2], ['kitchen', 7, 2], ['den', 8, 3], ['study', 12, 2], ['hall', 12, 4], ['versus', 20, 2]];
 for (const [id, secs, players] of shots) {
   const room = id === 'versus' ? VERSUS : ROOMS.find(r => r.id === id);
   const w = makeGame(room, { seed: 5, players }); w.bots = Array.from({ length: players }, (_, i) => makeBot(i));

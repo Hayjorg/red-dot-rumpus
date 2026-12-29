@@ -140,8 +140,9 @@ function startRoom(room) {
   $('introMode').textContent = room.mode === 'bedtime' ? `Bedtime · ${room.cats} cats` : room.mode === 'mischief' ? `Mischief · goal ${room.goal.join(' / ')}` : 'Versus';
   $('introName').textContent = room.name; $('introText').textContent = room.intro; show('intro'); $('hud').classList.add('on');
   mode = 'count'; countT = 3.99; lastSec = 4; hud(); slots.forEach((s, i) => youMsg(i));
+  coach = room.id === 'living' && !store.get('coached', false) ? 1 : 0;
 }
-let countT = 0;
+let countT = 0, coach = 0;
 function endRound() {
   mode = 'results'; endT = 0; const w = game, stars = store.get('stars', {});
   if (w.mode !== 'versus') { if ((stars[w.room.id] || 0) < w.stars) { stars[w.room.id] = w.stars; store.set('stars', stars); } }
@@ -219,6 +220,12 @@ function onEvents(w, evs, live) {
     }
   }
 }
+function coachStep(evs) {
+  if (coach === 1 && game.t > 1) { banner('Hold your laser and wiggle it near a cat'); coach = 2; }
+  else if (coach === 2 && evs.some(e => e.t === 'pounce')) { banner('Pounce! Now lead it toward a bed'); coach = 3; }
+  else if (coach === 3 && game.cats.some(c => c.target >= 0 && game.beds.some(b => hyp(b.x - c.x, b.y - c.y) < b.r + 40))) { banner('Let go of the laser so it settles in'); coach = 4; }
+  else if (coach === 4 && evs.some(e => e.t === 'sleep')) { coach = 0; store.set('coached', true); }
+}
 const nearestCat = (w, x, y) => w.cats.reduce((a, c) => hyp(c.x - x, c.y - y) < hyp(a.x - x, a.y - y) ? c : a, w.cats[0]);
 
 /* ---------- loop ---------- */
@@ -239,7 +246,8 @@ function frame(now) {
       acc -= DT;
       const inp = w === demo ? demo.bots.map(b => botInput(demo, b, DT)) : slots.map(s => s ? { on: s.on && !s.away, x: s.x, y: s.y, treat: s.treat } : null);
       slots.forEach(s => { if (s) s.treat = false; });
-      onEvents(w, step(w, inp, DT), w === game);
+      const evs = step(w, inp, DT); onEvents(w, evs, w === game);
+      if (w === game && coach) coachStep(evs);
       if (w === demo && demo.t > 70) startDemo();
     }
   } else acc = 0;
@@ -267,6 +275,7 @@ function draw(w, now) {
     const rg = roomCache.getContext('2d'); rg.scale(k, k); paintRoom(rg, w.room); w.cushions.forEach((c, i) => paintCushion(rg, c, i)); cacheFor = w.room;
   }
   g.drawImage(roomCache, 0, 0, W, H);
+  for (const b of w.beds) { const n = w.cats.filter(c => c.bed === b.i && (c.state === 'sleep' || c.state === 'settle')).length; for (let k = 0; k < b.cap; k++) { g.fillStyle = k < n ? '#ffd166' : 'rgba(255,255,255,0.35)'; g.beginPath(); g.arc(b.x - (b.cap - 1) * 9 + k * 18, b.y - b.r - 10, 6, 0, Math.PI * 2); g.fill(); } }
   for (const it of w.items) paintItem(g, it);
   if (w.vac) paintVac(g, w.vac, now);
   const cats = [...w.cats].sort((a, b) => ((a.up != null) - (b.up != null)) || (a.state === 'pounce') - (b.state === 'pounce') || a.y - b.y);
