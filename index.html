@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Red Dot Rumpus</title>
+<meta name="claude:search" content="A cozy couch party game where phones become laser pointers and cartoon cats chase the dots around a top-down living room. Players lure cats into beds, get them to knock things off counters, or steal them onto their own cushion in versus. Works with mouse, keys or gamepads too. A laser pointer cat game for one to four players.">
+<link rel="icon" href="icon.svg">
+<style>
+  :root { --ink: #2c1d33; --cream: #fff6e8; --red: #ff3b3b; --p1: #ff3b3b; --p2: #38b6ff; --p3: #58e05a; --p4: #ffcf2e; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #1f1524; overflow: hidden; font-family: ui-rounded, "Nunito", "Segoe UI Rounded", system-ui, sans-serif; color: var(--cream); user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+  #ptr { pointer-events: none; z-index: 30; }
+  .ov { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; z-index: 10; }
+  .ov.on { display: flex; }
+  .card { background: rgba(44, 29, 51, 0.9); border: 3px solid rgba(255, 246, 232, 0.15); border-radius: 28px; padding: 28px 34px; box-shadow: 0 20px 60px rgba(0,0,0,0.45); backdrop-filter: blur(6px); }
+  h1 { margin: 0; font-size: clamp(42px, 7vw, 96px); line-height: 0.95; letter-spacing: -1px; font-weight: 900; text-shadow: 0 6px 0 #7a1730, 0 12px 30px rgba(0,0,0,0.5); }
+  h1 .dot { color: var(--red); display: inline-block; animation: hop 1.4s ease-in-out infinite; }
+  @keyframes hop { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
+  h2 { margin: 0 0 6px; font-size: 34px; font-weight: 900; }
+  p { margin: 6px 0; font-size: 19px; line-height: 1.35; color: #f3e3cf; }
+  .tag { font-size: 22px; color: #ffd9c0; margin: 14px 0 22px; }
+  button, .btn { font: inherit; font-weight: 900; font-size: 24px; color: var(--ink); background: var(--cream); border: 0; border-radius: 18px; padding: 14px 26px; margin: 6px; cursor: pointer; box-shadow: 0 6px 0 #b9a68d; transition: transform .08s; }
+  button.big { font-size: 30px; padding: 18px 34px; background: var(--red); color: #fff; box-shadow: 0 7px 0 #a3182a; }
+  button:hover, button.hover { transform: translateY(-3px) scale(1.03); filter: brightness(1.08); }
+  button:active { transform: translateY(3px); box-shadow: 0 2px 0 #b9a68d; }
+  button:disabled { opacity: 0.45; cursor: default; transform: none; }
+  #title .wrap { display: flex; gap: 34px; align-items: center; flex-wrap: wrap; justify-content: center; max-width: 1200px; padding: 20px; }
+  #title .left { max-width: 560px; text-align: left; }
+  .join { text-align: center; min-width: 300px; }
+  .join #qr { background: #fff; border-radius: 16px; width: 210px; height: 210px; margin: 8px auto; padding: 8px; }
+  .join #qr svg { width: 100%; height: 100%; display: block; }
+  .code { font-size: 46px; font-weight: 900; letter-spacing: 8px; color: #fff; }
+  .small { font-size: 15px; color: #d8c4b0; word-break: break-all; }
+  .chips { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 10px; min-height: 38px; }
+  .chip { padding: 6px 12px; border-radius: 999px; font-weight: 900; font-size: 16px; color: #1c1020; }
+  #rooms .grid { display: grid; grid-template-columns: repeat(3, minmax(220px, 1fr)); gap: 16px; margin: 16px 0; }
+  .room { text-align: left; padding: 16px 18px; border-radius: 20px; background: #3c2a44; border: 3px solid transparent; cursor: pointer; color: var(--cream); box-shadow: 0 6px 0 #22162a; font-size: 18px; font-weight: 700; }
+  .room b { display: block; font-size: 22px; }
+  .room .mode { font-size: 14px; text-transform: uppercase; letter-spacing: 1px; color: #ffb3a1; }
+  .room .stars { font-size: 26px; color: #ffcf2e; letter-spacing: 2px; }
+  .room.locked { opacity: 0.5; cursor: default; }
+  .room.vs { background: #233a52; }
+  #hud { position: fixed; top: 0; left: 0; right: 0; display: none; justify-content: space-between; align-items: center; padding: 10px 26px; z-index: 5; pointer-events: none; font-weight: 900; }
+  #hud.on { display: flex; }
+  #hud .l { font-size: 20px; } #hud .l small { display: block; font-size: 13px; color: #ffb3a1; letter-spacing: 1px; text-transform: uppercase; }
+  #timer { font-size: 40px; background: rgba(44,29,51,0.85); padding: 2px 22px; border-radius: 16px; min-width: 130px; text-align: center; }
+  #timer.low { color: #ff6b6b; animation: hop 0.5s ease-in-out infinite; }
+  #goal { font-size: 22px; background: rgba(44,29,51,0.85); padding: 6px 16px; border-radius: 14px; text-align: right; }
+  #goal .s { color: #ffcf2e; }
+  #banner { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); background: rgba(44,29,51,0.9); padding: 10px 22px; border-radius: 999px; font-size: 22px; font-weight: 800; z-index: 6; opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap; }
+  #banner.on { opacity: 1; transform: translateX(-50%) translateY(-6px); }
+  #count { font-size: 140px; font-weight: 900; text-shadow: 0 8px 0 #7a1730; }
+  .starsBig { font-size: 72px; letter-spacing: 6px; color: #5a4561; }
+  .starsBig .y { color: #ffcf2e; text-shadow: 0 0 24px rgba(255,207,46,0.6); }
+  .stat { font-size: 22px; }
+  .keys { font-size: 15px; color: #cdb8a3; margin-top: 12px; }
+  #corner { position: fixed; right: 14px; bottom: 8px; font-size: 14px; color: rgba(255,246,232,0.6); z-index: 6; font-weight: 800; pointer-events: none; }
+  .note { color: #ffcf2e; font-size: 15px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<canvas id="ptr"></canvas>
+
+<div id="hud"><div class="l" id="hudRoom"></div><div id="timer">1:30</div><div id="goal"></div></div>
+<div id="banner"></div>
+<div id="corner"></div>
+
+<div class="ov on" id="title">
+  <div class="wrap">
+    <div class="left">
+      <h1>Red <span class="dot">Dot</span><br>Rumpus</h1>
+      <p class="tag">Your phone is a laser pointer. The cats can't resist.</p>
+      <div>
+        <button class="big" id="bPlay">Play</button>
+        <button id="bVs">Versus</button>
+        <button id="bHow">How to play</button>
+      </div>
+      <p class="keys">No phone? Mouse: move, hold click for the laser, right click or Space for treats. Gamepad: stick, hold A, press X. M mutes, F goes full screen.</p>
+    </div>
+    <div class="card join">
+      <div style="font-weight:900;font-size:22px">Scan to join</div>
+      <div id="qr"></div>
+      <div class="code" id="code">····</div>
+      <div class="small" id="joinUrl"></div>
+      <div class="chips" id="chips"></div>
+      <div class="note" id="pairNote"></div>
+    </div>
+  </div>
+</div>
+
+<div class="ov" id="how">
+  <div class="card" style="max-width:760px">
+    <h2>How to play</h2>
+    <p><b>Point</b> your phone at the screen like a remote. Your dot goes where you point.</p>
+    <p><b>Hold the big button</b> to switch your laser on. Cats notice a moving dot, wiggle their rear, and pounce where it's going. Your phone buzzes when a cat catches your dot.</p>
+    <p><b>Shake your phone</b> (or tap Treats) to rattle the treat bag: nearby cats come running to your dot. It needs a few seconds to refill.</p>
+    <p><b>Bedtime:</b> lead every cat into a bed, then let go of the laser so they curl up. A dot right on a sleeping cat wakes it.</p>
+    <p><b>Mischief:</b> get cats up on the counters. They swat things off. Every crash scores.</p>
+    <p><b>Versus:</b> cats loafing on your cushion earn you points. Steal them.</p>
+    <button class="big" id="bHowOk">Got it</button>
+  </div>
+</div>
+
+<div class="ov" id="rooms">
+  <div class="card">
+    <h2>Pick a room</h2>
+    <div class="grid" id="roomGrid"></div>
+    <button id="bBack">Back</button>
+  </div>
+</div>
+
+<div class="ov" id="intro">
+  <div class="card" style="text-align:center;max-width:720px">
+    <div class="small" id="introMode" style="font-size:16px;letter-spacing:2px;text-transform:uppercase;color:#ffb3a1"></div>
+    <h2 id="introName"></h2>
+    <p id="introText"></p>
+    <div id="count">3</div>
+  </div>
+</div>
+
+<div class="ov" id="results">
+  <div class="card" style="text-align:center;min-width:480px">
+    <h2 id="resTitle"></h2>
+    <div class="starsBig" id="resStars"></div>
+    <div class="stat" id="resStat"></div>
+    <div style="margin-top:16px">
+      <button class="big" id="bNext">Next room</button>
+      <button id="bRetry">Again</button>
+      <button id="bMenu">Menu</button>
+    </div>
+  </div>
+</div>
+
+<div class="ov" id="pause">
+  <div class="card" style="text-align:center">
+    <h2>Paused</h2>
+    <button class="big" id="bResume">Keep playing</button>
+    <button id="bQuit">Menu</button>
+  </div>
+</div>
+
+<script src="js/peerjs.min.js"></script>
+<script src="js/phonepad.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

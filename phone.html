@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#2c1d33">
+<title>Red Dot Rumpus · Laser</title>
+<style>
+  :root { --c: #ff3b3b; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: #2c1d33; color: #fff6e8; font-family: ui-rounded, "Nunito", system-ui, sans-serif; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .screen { position: fixed; inset: 0; display: none; flex-direction: column; padding: 14px 16px calc(14px + env(safe-area-inset-bottom)); gap: 12px; }
+  .screen.on { display: flex; }
+  h1 { margin: 8px 0 0; font-size: 40px; font-weight: 900; line-height: 1; } h1 span { color: #ff3b3b; }
+  p { margin: 4px 0; font-size: 17px; line-height: 1.35; color: #f0dccb; }
+  input { font: inherit; font-size: 40px; font-weight: 900; letter-spacing: 10px; text-transform: uppercase; text-align: center; width: 100%; padding: 12px; border-radius: 18px; border: 0; color: #2c1d33; }
+  button { font: inherit; font-weight: 900; font-size: 22px; border: 0; border-radius: 18px; padding: 16px; color: #2c1d33; background: #fff6e8; box-shadow: 0 5px 0 #b9a68d; }
+  button:active, button.act { transform: translateY(3px); box-shadow: 0 2px 0 #b9a68d; }
+  .main { background: #ff3b3b; color: #fff; box-shadow: 0 5px 0 #a3182a; }
+  .bar { display: flex; align-items: center; gap: 10px; }
+  .badge { width: 46px; height: 46px; display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #1c1020; background: var(--c); border-radius: 50%; flex: none; }
+  .badge.diamond { border-radius: 6px; transform: rotate(45deg) scale(0.85); } .badge.diamond b { transform: rotate(-45deg); }
+  .badge.star { clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+  .badge.ring { background: transparent; border: 7px solid var(--c); color: #fff; }
+  #status { flex: 1; font-size: 15px; font-weight: 800; color: #e7d3c0; } #status .warn { color: #ffcf2e; }
+  #laser { flex: 1; border-radius: 32px; background: radial-gradient(circle at 50% 45%, var(--c) 0, color-mix(in srgb, var(--c) 55%, #2c1d33) 55%, #3c2a44 100%); display: grid; place-items: center; font-size: 34px; font-weight: 900; text-align: center; color: #fff; box-shadow: inset 0 0 0 4px rgba(255,255,255,0.15), 0 8px 0 #1b1120; position: relative; }
+  #laser.on { box-shadow: inset 0 0 0 6px #fff, 0 0 40px var(--c), 0 3px 0 #1b1120; transform: translateY(4px) scale(0.99); }
+  #laser small { display: block; font-size: 16px; font-weight: 700; opacity: 0.85; margin-top: 6px; }
+  .row { display: flex; gap: 10px; } .row button { flex: 1; }
+  #treat.ready { background: #ffd166; } #treat:disabled { opacity: 0.5; }
+  #sens { width: 100%; }
+  .tiny { font-size: 13px; color: #cdb8a3; text-align: center; }
+  #flash { position: fixed; inset: 0; background: var(--c); opacity: 0; pointer-events: none; transition: opacity .15s; }
+</style>
+</head>
+<body>
+<div class="screen on" id="sJoin">
+  <h1>Red <span>Dot</span> Rumpus</h1>
+  <p>Type the code on the big screen.</p>
+  <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD">
+  <button class="main" id="bJoin">Join</button>
+  <p class="tiny">Same Wi-Fi as the big screen gives the quickest dot.</p>
+</div>
+
+<div class="screen" id="sAim">
+  <div class="bar"><div class="badge" id="badge2"><b>P?</b></div><div id="status2" style="flex:1;font-weight:800">Connecting…</div></div>
+  <h1 style="font-size:32px">Point like a laser pointer</h1>
+  <p>Hold your phone like a remote, top edge toward the screen. Your dot follows where you point.</p>
+  <button class="main" id="bTilt">Start pointing</button>
+  <button id="bPad">Use a touchpad instead</button>
+  <p class="tiny" id="tiltMsg"></p>
+</div>
+
+<div class="screen" id="sPlay">
+  <div class="bar"><div class="badge" id="badge"><b>P?</b></div><div id="status">Connecting…</div><button id="bCenter" style="font-size:16px;padding:10px 14px">Center</button></div>
+  <div id="laser">HOLD FOR LASER<small id="laserHint">Point at the screen, then hold</small></div>
+  <div class="row"><button id="treat" class="ready">Treats</button></div>
+  <div class="tiny">Shake your phone to rattle the treat bag. Point at the middle of the screen and tap Center if your dot drifts.</div>
+  <input type="range" id="sens" min="0.6" max="1.8" step="0.05" value="1">
+  <div class="tiny">Pointer speed</div>
+</div>
+<div id="flash"></div>
+
+<script src="js/peerjs.min.js"></script>
+<script src="js/phonepad.js"></script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const qs = new URLSearchParams(location.search);
+  let pad = null, mode = 'tilt', holding = false, ready = 0, lastShake = 0, treatReadyAt = 0, wake = null;
+  const store = (k, v) => { try { if (v === undefined) return localStorage.getItem('rdr.' + k); localStorage.setItem('rdr.' + k, v); } catch (e) { return null; } };
+  let pid = store('pid'); if (!pid) { pid = 'p' + Math.random().toString(36).slice(2, 10); store('pid', pid); }
+  $('code').value = (qs.get('c') || store('code') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  const show = id => document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  function vib(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} }
+  function flash() { $('flash').style.opacity = 0.35; setTimeout(() => $('flash').style.opacity = 0, 120); }
+
+  function you(d) {
+    document.documentElement.style.setProperty('--c', d.color);
+    for (const b of [$('badge'), $('badge2')]) { b.className = 'badge ' + (d.shape === 'circle' ? '' : d.shape); b.innerHTML = '<b>P' + d.n + '</b>'; }
+  }
+  function status(s) {
+    const txt = !s.connected ? '<span class="warn">Looking for the big screen…</span>' : (s.route === 'direct' ? 'Direct link' : 'Relay') + (s.delayMs != null ? ' · ' + s.delayMs + ' ms' : '') + (s.route !== 'direct' && s.connected ? ' <span class="warn">· same Wi-Fi is quicker</span>' : '');
+    $('status').innerHTML = txt; $('status2').innerHTML = txt;
+  }
+  $('bJoin').onclick = async () => {
+    const code = $('code').value.toUpperCase().replace(/[^A-Z]/g, ''); if (code.length !== 4) { $('code').focus(); return; }
+    store('code', code);
+    pad = PhonePad.controller({ code, id: pid, onStatus: status, onMessage: d => { if (d.k === 'you') you(d); else if (d.k === 'buzz' && Array.isArray(d.p)) vib(d.p.slice(0, 8).map(v => Math.max(0, Math.min(400, +v || 0)))); } });
+    try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {}
+    show('sAim');
+  };
+  async function lockScreen() {
+    try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) await el.requestFullscreen({ navigationUI: 'hide' }); if (screen.orientation && screen.orientation.lock) await screen.orientation.lock(screen.orientation.type); } catch (e) {}
+  }
+  $('bTilt').onclick = async () => {
+    $('tiltMsg').textContent = 'Reading your phone\'s motion…';
+    try { if (window.DeviceMotionEvent && DeviceMotionEvent.requestPermission) await DeviceMotionEvent.requestPermission(); } catch (e) {}
+    const ok = await pad.tilt({ sens: +($('sens').value), fovX: 24, fovY: 15 });
+    if (!ok) { $('tiltMsg').textContent = 'This phone didn\'t share its motion. The touchpad works instead.'; return; }
+    mode = 'tilt'; lockScreen(); show('sPlay'); $('laserHint').textContent = 'Point at the screen, then hold';
+  };
+  $('bPad').onclick = () => { mode = 'touch'; lockScreen(); show('sPlay'); $('laserHint').textContent = 'Drag to move your dot. It shines while your finger is down.'; };
+  $('bCenter').onclick = e => { e.preventDefault(); pad && pad.center(); vib(20); };
+  $('sens').oninput = () => pad && pad.tune({ sens: +$('sens').value });
+
+  // laser: shines while held (stick y = 1 is the laser flag)
+  const L = $('laser'); let lx = 0, ly = 0;
+  L.addEventListener('pointerdown', e => { e.preventDefault(); L.setPointerCapture(e.pointerId); holding = true; lx = e.clientX; ly = e.clientY; L.classList.add('on'); pad && pad.stick(0, 1); vib(10); });
+  L.addEventListener('pointermove', e => { if (!holding || mode !== 'touch' || !pad) return; pad.nudge(e.clientX - lx, e.clientY - ly, L.clientWidth * 1.4, L.clientHeight * 1.4); lx = e.clientX; ly = e.clientY; });
+  const up = () => { if (!holding) return; holding = false; L.classList.remove('on'); pad && pad.stick(0, 0); };
+  L.addEventListener('pointerup', up); L.addEventListener('pointercancel', up); L.addEventListener('lostpointercapture', up);
+
+  function treat() { const t = performance.now(); if (!pad || t < treatReadyAt) return; treatReadyAt = t + 10000; pad.press('treat'); vib([30, 30, 30, 30, 30]); flash(); $('treat').disabled = true; $('treat').classList.remove('ready'); setTimeout(() => { $('treat').disabled = false; $('treat').classList.add('ready'); vib(15); }, 10000); }
+  $('treat').addEventListener('pointerdown', e => { e.preventDefault(); treat(); });
+  // shake to rattle the treat bag
+  addEventListener('devicemotion', e => {
+    const a = e.acceleration && e.acceleration.x != null ? e.acceleration : null, g = e.accelerationIncludingGravity;
+    let m = a ? Math.hypot(a.x, a.y, a.z) : g ? Math.abs(Math.hypot(g.x, g.y, g.z) - 9.81) : 0;
+    const t = performance.now(); if (m > 17 && t - lastShake > 1200 && $('sPlay').classList.contains('on')) { lastShake = t; treat(); }
+  });
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && pad) { try { wake = await navigator.wakeLock?.request('screen'); } catch (e) {} } });
+  if ($('code').value.length === 4 && qs.get('c')) $('bJoin').click();
+})();
+</script>
+</body>
+</html>
